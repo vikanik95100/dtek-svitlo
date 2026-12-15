@@ -11,10 +11,11 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: write   # to save the notification state cache
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   update:
@@ -39,6 +40,22 @@ jobs:
           DTEK_STREET: ${{ secrets.DTEK_STREET }}
           DTEK_HOUSE: ${{ secrets.DTEK_HOUSE }}
         run: python scrape.py
+      - name: Restore notification state
+        uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: notify-state-${{ github.run_id }}
+          restore-keys: notify-state-
+      - name: Send push notifications
+        env:
+          VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
+        run: python notify.py
+      - name: Save notification state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: state
+          key: notify-state-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: docs
