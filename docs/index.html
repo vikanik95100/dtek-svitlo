@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Світло</title>
+<meta name="theme-color" content="#111418">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Світло">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root {
+    --bg: #111418; --card: #1b1f25; --line: #2a3038; --text: #eef1f4; --muted: #8b95a1;
+    --on: #ffd21f; --off: #3a4250; --maybe: #7a6a2a; --alert: #ff5a4e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); color: var(--text); }
+  body {
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", Roboto, "Segoe UI", sans-serif;
+    padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px);
+    max-width: 520px; margin: 0 auto; -webkit-font-smoothing: antialiased;
+  }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
+  .addr { font-size: 14px; color: var(--muted); }
+  .addr b { display: block; color: var(--text); font-size: 17px; font-weight: 600; }
+  .queue { flex: none; font-size: 13px; font-weight: 600; border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; }
+
+  .now { border-radius: 22px; padding: 22px 20px 20px; background: var(--card); margin-bottom: 14px; }
+  .now.on { background: var(--on); color: #16130a; }
+  .now .label { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; opacity: .7; }
+  .now .state { font-size: 38px; font-weight: 750; letter-spacing: -.02em; margin: 4px 0 10px; }
+  .now .next { font-size: 16px; }
+  .now .next b { font-weight: 700; }
+
+  .alert { display: none; border: 1.5px solid var(--alert); border-radius: 18px; padding: 14px 16px; margin-bottom: 14px; }
+  .alert.show { display: block; }
+  .alert h3 { color: var(--alert); font-size: 15px; margin-bottom: 4px; }
+  .alert p { font-size: 14px; color: var(--text); }
+
+  .day { background: var(--card); border-radius: 18px; padding: 16px; margin-bottom: 14px; }
+  .day h2 { font-size: 15px; font-weight: 600; margin-bottom: 12px; display: flex; justify-content: space-between; }
+  .day h2 span { color: var(--muted); font-weight: 500; }
+  .bar { height: 34px; border-radius: 8px; overflow: hidden; background: var(--on); position: relative; }
+  .bar i { position: absolute; top: 0; bottom: 0; background: var(--off); }
+  .bar i.on { background: var(--on); }
+  .bar i.maybe { background: repeating-linear-gradient(135deg, var(--on) 0 3px, var(--off) 3px 6px); }
+  .bar .cursor { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; border-radius: 2px; box-shadow: 0 0 0 2px var(--bg); }
+  .ticks { display: grid; grid-template-columns: repeat(8, 1fr); font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .slots { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+  .slot { display: flex; justify-content: space-between; font-size: 15px; padding: 8px 12px; border-radius: 10px; background: var(--bg); }
+  .slot.off .t { color: var(--text); }
+  .slot .k { color: var(--muted); font-size: 14px; }
+  .slot.past { opacity: .4; }
+  .empty { color: var(--muted); font-size: 14px; }
+
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 4px 2px 18px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; background: var(--off); }
+  .legend .l-on::before { background: var(--on); }
+  .legend .l-maybe::before { background: repeating-linear-gradient(135deg, var(--on) 0 2px, var(--off) 2px 4px); }
+
+  footer { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+  footer .stale { color: var(--alert); }
+  footer a { color: var(--muted); }
+  button.refresh { margin-top: 12px; width: 100%; border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 14px; padding: 13px; font: inherit; font-weight: 600; }
+  button.refresh:active { background: var(--card); }
+</style>
+</head>
+<body>
+<header>
+  <div class="addr" id="addr" title="Натисни, щоб перейменувати"><b id="place">Дім</b>Графік відключень ДТЕК</div>
+  <div class="queue" id="queue">Черга —</div>
+</header>
+
+<section class="alert" id="alert"><h3 id="alertTitle"></h3><p id="alertText"></p></section>
+
+<section class="now" id="now">
+  <div class="label">Зараз</div>
+  <div class="state" id="state">Завантаження…</div>
+  <div class="next" id="next"></div>
+</section>
+
+<div id="days"></div>
+
+<div class="legend">
+  <span class="l-on">Світло є</span><span>Немає</span><span class="l-maybe">Можливо</span>
+</div>
+
+<footer>
+  <div id="updated"></div>
+  <div id="fetched"></div>
+  <div>Джерело: <a href="https://www.dtek-krem.com.ua/ua/shutdowns" target="_blank" rel="noopener">dtek-krem.com.ua</a></div>
+  <button class="refresh" id="refresh">Оновити</button>
+</footer>
+
+<script>
+const TZ = 'Europe/Kyiv';
+// Each hourly code → state of its two half-hours.
+const HALVES = {
+  yes: ['on', 'on'], no: ['off', 'off'], maybe: ['maybe', 'maybe'],
+  first: ['off', 'on'], second: ['on', 'off'],
+  mfirst: ['maybe', 'on'], msecond: ['on', 'maybe'],
+};
+const WORD = { on: 'Світло є', off: 'Світла немає', maybe: 'Можливе відключення' };
+
+function kyivParts(d) {
+  const f = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const p = Object.fromEntries(f.formatToParts(d).map(x => [x.type, x.value]));
+  return { date: `${p.day}.${p.month}`, minutes: +p.hour * 60 + +p.minute };
+}
+const hhmm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const dayLabel = ts => kyivParts(new Date(ts * 1000)).date;
+
+function halfSlots(hours) {
+  const out = [];
+  for (let h = 1; h <= 24; h++) out.push(...(HALVES[hours[h]] || ['on', 'on']));
+  return out;
+}
+function intervals(slots) {
+  const res = [];
+  slots.forEach((s, i) => {
+    const last = res[res.length - 1];
+    if (last && last.s === s) last.end = (i + 1) * 30;
+    else res.push({ s, start: i * 30, end: (i + 1) * 30 });
+  });
+  return res;
+}
+function fmtDur(min) {
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? (m ? `${h} год ${m} хв` : `${h} год`) : `${m} хв`;
+}
+
+function render(d) {
+  document.getElementById('queue').textContent = d.groupName || d.group || 'Черга —';
+  const now = new Date();
+  const { minutes: nowMin } = kyivParts(now);
+  const days = Object.keys(d.days || {}).map(Number).sort((a, b) => a - b);
+  const todayTs = days.find(ts => kyivParts(new Date(ts * 1000)).date === kyivParts(now).date);
+
+  // Emergency / current outage for the house
+  const h = d.home || {};
+  const alert = document.getElementById('alert');
+  const emergency = !!(h.type || h.sub_type || h.start_date);
+  if (emergency) {
+    alert.classList.add('show');
+    document.getElementById('alertTitle').textContent = h.sub_type || h.type || 'Відключення за адресою';
+    const parts = [];
+    if (h.start_date) parts.push(`з ${h.start_date}`);
+    if (h.end_date) parts.push(`орієнтовно до ${h.end_date}`);
+    document.getElementById('alertText').textContent = parts.join(' ') || h.type || '';
+  } else alert.classList.remove('show');
+
+  // Timeline across today + following days, from now
+  const stream = [];
+  days.filter(ts => !todayTs || ts >= todayTs).forEach((ts, idx) => {
+    halfSlots(d.days[ts]).forEach((s, i) => stream.push({ s, abs: idx * 1440 + i * 30 }));
+  });
+  const nowBlock = document.getElementById('now');
+  const stateEl = document.getElementById('state'), nextEl = document.getElementById('next');
+  if (emergency) {
+    nowBlock.className = 'now off';
+    stateEl.textContent = 'Світла немає';
+    nextEl.textContent = h.end_date ? `Орієнтовно увімкнуть: ${h.end_date}` : 'Аварійне / екстрене відключення';
+  } else if (todayTs && stream.length) {
+    const cur = Math.floor(nowMin / 30);
+    const curState = stream[cur].s;
+    nowBlock.className = 'now ' + curState;
+    stateEl.textContent = WORD[curState];
+    const nxt = stream.slice(cur + 1).find(x => x.s !== curState);
+    if (nxt) {
+      const inMin = nxt.abs - nowMin;
+      const when = (nxt.abs >= 1440 ? 'завтра о ' : 'о ') + hhmm(nxt.abs % 1440);
+      const verb = nxt.s === 'on' ? 'Увімкнуть' : nxt.s === 'off' ? 'Вимкнуть' : 'Можливе відключення';
+      nextEl.innerHTML = `${verb} <b>${when}</b> · через ${fmtDur(inMin)}`;
+    } else nextEl.textContent = 'Змін за графіком більше немає';
+  } else {
+    nowBlock.className = 'now';
+    stateEl.textContent = 'Графіка на сьогодні немає';
+    nextEl.textContent = 'ДТЕК ще не опублікував дані';
+  }
+
+  // Day cards
+  const wrap = document.getElementById('days');
+  wrap.innerHTML = '';
+  days.filter(ts => !todayTs || ts >= todayTs).forEach(ts => {
+    const isToday = ts === todayTs;
+    const slots = halfSlots(d.days[ts]);
+    const card = document.createElement('section');
+    card.className = 'day';
+    const bar = intervals(slots).filter(x => x.s !== 'on')
+      .map(x => `<i class="${x.s}" style="left:${x.start / 14.4}%;width:${(x.end - x.start) / 14.4}%"></i>`).join('');
+    const cursor = isToday ? `<div class="cursor" style="left:calc(${(nowMin / 1440) * 100}% - 1px)"></div>` : '';
+    const offs = intervals(slots).filter(x => x.s !== 'on');
+    const list = offs.length
+      ? offs.map(x => `<div class="slot off ${isToday && x.end <= nowMin ? 'past' : ''}"><span class="t">${hhmm(x.start)} – ${hhmm(x.end)}</span><span class="k">${x.s === 'maybe' ? 'можливо' : fmtDur(x.end - x.start)}</span></div>`).join('')
+      : '<div class="empty">Відключень не заплановано</div>';
+    card.innerHTML = `<h2>${isToday ? 'Сьогодні' : 'Завтра'}<span>${dayLabel(ts)}</span></h2>
+      <div class="bar">${bar}${cursor}</div>
+      <div class="ticks">${[0, 3, 6, 9, 12, 15, 18, 21].map(x => `<span>${x}</span>`).join('')}</div>
+      <div class="slots">${list}</div>`;
+    wrap.appendChild(card);
+  });
+  if (days.length && days[days.length - 1] === todayTs) {
+    const c = document.createElement('section');
+    c.className = 'day';
+    c.innerHTML = '<h2>Завтра</h2><div class="empty">Графік на завтра ще не опублікований</div>';
+    wrap.appendChild(c);
+  }
+
+  document.getElementById('updated').textContent = `ДТЕК оновив: ${d.factUpdate || d.updateTimestamp || '—'}`;
+  const ago = Math.round((now - new Date(d.fetchedAt)) / 60000);
+  const f = document.getElementById('fetched');
+  f.textContent = `Перевірено: ${ago < 1 ? 'щойно' : fmtDur(ago) + ' тому'}`;
+  f.className = ago > 90 ? 'stale' : '';
+}
+
+let last = null;
+async function load() {
+  try {
+    const r = await fetch('data.json?t=' + Date.now(), { cache: 'no-store' });
+    last = await r.json();
+    localStorage.setItem('svitlo', JSON.stringify(last));
+  } catch (e) {
+    last = last || JSON.parse(localStorage.getItem('svitlo') || 'null');
+  }
+  if (last) render(last);
+}
+document.getElementById('refresh').onclick = load;
+// The house name lives only on this phone, never on the public site.
+const placeEl = document.getElementById('place');
+placeEl.textContent = localStorage.getItem('svitlo-name') || 'Дім';
+document.getElementById('addr').onclick = () => {
+  const v = prompt('Як підписати адресу?', placeEl.textContent);
+  if (v && v.trim()) { localStorage.setItem('svitlo-name', v.trim()); placeEl.textContent = v.trim(); }
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+setInterval(() => last && render(last), 30000);
+setInterval(load, 5 * 60000);
+load();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>

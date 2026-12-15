@@ -1,0 +1,46 @@
+name: Update outage data
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # GitHub runs this roughly every 15–30 min
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install Playwright
+        run: |
+          pip install -r requirements.txt
+          python -m playwright install --with-deps --only-shell chromium
+      - name: Fetch from DTEK
+        env:
+          DTEK_CITY: ${{ secrets.DTEK_CITY }}
+          DTEK_STREET: ${{ secrets.DTEK_STREET }}
+          DTEK_HOUSE: ${{ secrets.DTEK_HOUSE }}
+        run: python scrape.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - id: deploy
+        uses: actions/deploy-pages@v4
