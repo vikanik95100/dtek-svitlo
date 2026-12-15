@@ -260,10 +260,13 @@ function b64ToBytes(s) {
 }
 async function sendSub(sub) {
   const json = JSON.stringify(sub);
-  if (localStorage.getItem('svitlo-sub') === json) return;
+  // The relay keeps messages for 12 h only, so repeat on later opens; GitHub ignores duplicates.
+  const fresh = Date.now() - (+localStorage.getItem('svitlo-sub-at') || 0) < 6 * 3600e3;
+  if (fresh && localStorage.getItem('svitlo-sub') === json) return;
   const r = await fetch(SUB_RELAY, { method: 'POST', body: json });
   if (!r.ok) throw new Error('relay ' + r.status);
   localStorage.setItem('svitlo-sub', json);
+  localStorage.setItem('svitlo-sub-at', Date.now());
 }
 function bellState(on, hint) {
   bell.classList.toggle('on', on);
