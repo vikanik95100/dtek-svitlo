@@ -151,7 +151,9 @@ def main(dry=False, now=None):
 
     # 2. Emergency outage at the house.
     h = d.get("home") or {}
-    if h.get("type") or h.get("sub_type") or h.get("start_date"):
+    # DTEK also fills these fields during ordinary scheduled outages; section 1 covers those.
+    planned = "графік" in (h.get("sub_type") or "").lower()
+    if not planned and (h.get("type") or h.get("sub_type") or h.get("start_date")):
         key = f"emergency:{h.get('start_date')}:{h.get('end_date')}"
         if key not in sent:
             body = " ".join(x for x in [

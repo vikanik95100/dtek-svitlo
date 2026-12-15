@@ -148,7 +148,9 @@ function render(d) {
   // Emergency / current outage for the house
   const h = d.home || {};
   const alert = document.getElementById('alert');
-  const emergency = !!(h.type || h.sub_type || h.start_date);
+  // DTEK also fills these fields during ordinary scheduled outages; the timeline covers those.
+  const planned = /графік/i.test(h.sub_type || '');
+  const emergency = !planned && !!(h.type || h.sub_type || h.start_date);
   if (emergency) {
     alert.classList.add('show');
     document.getElementById('alertTitle').textContent = h.sub_type || h.type || 'Відключення за адресою';
