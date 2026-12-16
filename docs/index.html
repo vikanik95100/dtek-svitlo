@@ -275,15 +275,21 @@ function bellState(on, hint) {
   bell.textContent = on ? '🔔 Сповіщення увімкнені' : '🔔 Увімкнути сповіщення';
   bellHint.textContent = hint || '';
 }
+// `ready` never settles if the worker failed to install, so give up with a visible error.
+function swReady() {
+  return Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise((_, no) => setTimeout(() => no(new Error('апка не завантажилась повністю, закрий її й відкрий знову')), 10000)),
+  ]);
+}
 async function initBell() {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
     bellState(false, isIOS && !standalone
       ? 'На iPhone: Поділитися → «На початковий екран», відкрий апку звідти й натисни тут.'
-      : 'Цей браузер не підтримує сповіщення.');
-    bell.disabled = true;
+      : 'Цей браузер не підтримує сповіщення. Відкрий у Chrome (Android).');
     return;
   }
-  const reg = await navigator.serviceWorker.ready;
+  const reg = await swReady();
   const sub = await reg.pushManager.getSubscription();
   if (sub && Notification.permission === 'granted') {
     bellState(true, 'Попереджу приблизно за годину до відключення.');
@@ -293,11 +299,17 @@ async function initBell() {
   }
 }
 bell.onclick = async () => {
-  if (!('PushManager' in window)) return;
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    alert(isIOS && !standalone
+      ? 'Тут сповіщення не працюють. Натисни «Поділитися» → «На початковий екран», відкрий апку з нової іконки й натисни 🔔 там.'
+      : isIOS ? 'Потрібна iOS 16.4 або новіша.' : 'Цей браузер не підтримує сповіщення. Відкрий у Chrome.');
+    return;
+  }
+  bellHint.textContent = 'Вмикаю…';
   try {
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') return bellState(false, 'Без дозволу сповіщення не прийдуть.');
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await swReady();
     const sub = (await reg.pushManager.getSubscription()) ||
       await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC) });
     await sendSub(sub.toJSON());
@@ -307,8 +319,8 @@ bell.onclick = async () => {
   }
 };
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
-initBell();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.error(e));
+initBell().catch(e => console.error(e));
 </script>
 </body>
 </html>
