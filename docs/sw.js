@@ -19,22 +19,3 @@ self.addEventListener('fetch', e => {
       .catch(() => caches.match(e.request.url.split('?')[0]))
   );
 });
-
-// Push from the GitHub job: {title, body, tag}
-self.addEventListener('push', e => {
-  let d = {};
-  try { d = e.data.json(); } catch { d = { title: 'Світло', body: e.data && e.data.text() }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'Світло', {
-    body: d.body || '',
-    tag: d.tag,
-    icon: 'icon-192.png',
-    badge: 'icon-192.png',
-  }));
-});
-self.addEventListener('notificationclick', e => {
-  e.notification.close();
-  e.waitUntil(clients.matchAll({ type: 'window' }).then(ws => {
-    const w = ws.find(c => c.url.startsWith(self.registration.scope));
-    return w ? w.focus() : clients.openWindow('./');
-  }));
-});

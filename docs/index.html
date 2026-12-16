@@ -67,9 +67,6 @@
   footer a { color: var(--muted); }
   button.refresh { margin-top: 12px; width: 100%; border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 14px; padding: 13px; font: inherit; font-weight: 600; }
   button.refresh:active { background: var(--card); }
-  button.bell { margin-top: 8px; }
-  button.bell.on { border-color: var(--on); color: var(--on); }
-  .hint { font-size: 13px; color: var(--muted); margin-top: 8px; text-align: center; }
 </style>
 </head>
 <body>
@@ -97,8 +94,6 @@
   <div id="fetched"></div>
   <div>Джерело: <a href="https://www.dtek-krem.com.ua/ua/shutdowns" target="_blank" rel="noopener">dtek-krem.com.ua</a></div>
   <button class="refresh" id="refresh">Оновити</button>
-  <button class="refresh bell" id="bell">🔔 Увімкнути сповіщення</button>
-  <div class="hint" id="bellHint"></div>
 </footer>
 
 <script>
@@ -247,80 +242,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) load
 setInterval(() => last && render(last), 30000);
 setInterval(load, 5 * 60000);
 load();
-// ---- Push notifications ----
-// The phone's subscription goes to a private ntfy.sh topic; the GitHub job picks it up
-// from there and sends pushes ~1 hour before each outage.
-const VAPID_PUBLIC = 'BJk4MjMxQywUDQVeVt9R5SFy54GcXNj7mXm2ZjVDeUsjGLKQ9ws1DTsEsUdu4TgPyV2GKGmwwHCdIF-51j1ra5Y';
-const SUB_RELAY = 'https://ntfy.sh/svitlo-subs-46538c278a6971a1';
-const bell = document.getElementById('bell'), bellHint = document.getElementById('bellHint');
-const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
-const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-
-function b64ToBytes(s) {
-  const b = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
-  return Uint8Array.from(b, c => c.charCodeAt(0));
-}
-async function sendSub(sub) {
-  const json = JSON.stringify(sub);
-  // The relay keeps messages for 12 h only, so repeat on later opens; GitHub ignores duplicates.
-  const fresh = Date.now() - (+localStorage.getItem('svitlo-sub-at') || 0) < 6 * 3600e3;
-  if (fresh && localStorage.getItem('svitlo-sub') === json) return;
-  const r = await fetch(SUB_RELAY, { method: 'POST', body: json });
-  if (!r.ok) throw new Error('relay ' + r.status);
-  localStorage.setItem('svitlo-sub', json);
-  localStorage.setItem('svitlo-sub-at', Date.now());
-}
-function bellState(on, hint) {
-  bell.classList.toggle('on', on);
-  bell.textContent = on ? '🔔 Сповіщення увімкнені' : '🔔 Увімкнути сповіщення';
-  bellHint.textContent = hint || '';
-}
-// `ready` never settles if the worker failed to install, so give up with a visible error.
-function swReady() {
-  return Promise.race([
-    navigator.serviceWorker.ready,
-    new Promise((_, no) => setTimeout(() => no(new Error('апка не завантажилась повністю, закрий її й відкрий знову')), 10000)),
-  ]);
-}
-async function initBell() {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-    bellState(false, isIOS && !standalone
-      ? 'На iPhone: Поділитися → «На початковий екран», відкрий апку звідти й натисни тут.'
-      : 'Цей браузер не підтримує сповіщення. Відкрий у Chrome (Android).');
-    return;
-  }
-  const reg = await swReady();
-  const sub = await reg.pushManager.getSubscription();
-  if (sub && Notification.permission === 'granted') {
-    bellState(true, 'Попереджу приблизно за годину до відключення.');
-    sendSub(sub.toJSON()).catch(() => {});   // re-send if it changed
-  } else if (Notification.permission === 'denied') {
-    bellState(false, 'Сповіщення заборонені в налаштуваннях телефона для цієї апки.');
-  }
-}
-bell.onclick = async () => {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-    alert(isIOS && !standalone
-      ? 'Тут сповіщення не працюють. Натисни «Поділитися» → «На початковий екран», відкрий апку з нової іконки й натисни 🔔 там.'
-      : isIOS ? 'Потрібна iOS 16.4 або новіша.' : 'Цей браузер не підтримує сповіщення. Відкрий у Chrome.');
-    return;
-  }
-  bellHint.textContent = 'Вмикаю…';
-  try {
-    const perm = await Notification.requestPermission();
-    if (perm !== 'granted') return bellState(false, 'Без дозволу сповіщення не прийдуть.');
-    const reg = await swReady();
-    const sub = (await reg.pushManager.getSubscription()) ||
-      await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC) });
-    await sendSub(sub.toJSON());
-    bellState(true, 'Готово. Перше підтвердження прийде протягом ~15–30 хв.');
-  } catch (e) {
-    bellState(false, 'Не вийшло: ' + e.message);
-  }
-};
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.error(e));
-initBell().catch(e => console.error(e));
 </script>
 </body>
 </html>
